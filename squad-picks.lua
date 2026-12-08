@@ -360,6 +360,7 @@ header = header .. ' Sq Notes'
 
 print(('%d candidates (%s game, sorted by %s potential within dream tier)')
     :format(#list, late and 'late' or 'early', key))
+print('')
 print(header)
 print(('-'):rep(#header))
 
@@ -373,7 +374,7 @@ for _, row in ipairs(list) do
         row.melee_pct, row.melee_rank, row.ranged_pct, row.ranged_rank, row.score)
     for _, s in ipairs(SKILLS) do
         local level = dfhack.units.getNominalSkill(row.unit, df.job_skill[s[2]])
-        line = line .. (' %3s'):format(level > 0 and tostring(level) or '-')
+        line = line .. (' %3s'):format(level > 0 and tostring(level) or '')
     end
     line = line .. (row.unit.military.squad_id > -1 and '  Y ' or '  - ') .. row.notes
     print(line)
