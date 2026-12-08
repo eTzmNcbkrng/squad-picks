@@ -148,6 +148,10 @@ function SquadPicks:init()
         filter('hates_combat', 'CUSTOM_C', 'Hates combat', {t=1, l=64, w=32}, true),
         filter('in_squad', 'CUSTOM_Q', 'In a squad', {t=2, l=64, w=32}, false),
         filter('work_uniform', 'CUSTOM_W', 'Work uniform', {t=3, l=64, w=32}, false),
+        widgets.ToggleHotkeyLabel{
+            view_id='women', frame={t=1, l=98, w=22}, key='CUSTOM_F',
+            label='Women', initial_option=false, on_change=changed,
+        },
         widgets.Label{view_id='count', frame={t=3, l=0, w=30}, text=''},
         widgets.Label{view_id='titles', frame={t=4, l=0, r=0}, text=titles, text_pen=COLOR_WHITE},
         widgets.Label{view_id='columns', frame={t=5, l=0, r=0}, text=columns, text_pen=COLOR_YELLOW},
@@ -180,6 +184,7 @@ function SquadPicks:reload()
     self.rows, self.held = picks.gather{
         late=v.late:getOptionValue(),
         show_all=v.show_all:getOptionValue(),
+        women=v.women:getOptionValue(),
         exclude=exclude,
     }
     self:show_rows()

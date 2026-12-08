@@ -392,7 +392,7 @@ function gather(opts)
     local exclude = opts.exclude or EXCLUDE
     local list, held = {}, {}
     for _, unit in ipairs(dfhack.units.getCitizens(true)) do
-        if dfhack.units.isMale(unit) and dfhack.units.isAdult(unit)
+        if (opts.women or dfhack.units.isMale(unit)) and dfhack.units.isAdult(unit)
             and unit.status.current_soul
             and not (exclude.officials and is_official(unit))
             and not (exclude.nobles and is_noble(unit))
