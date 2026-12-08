@@ -212,7 +212,7 @@ local FACETS = {
     {'STRESS_VULNERABILITY', -1, 'fragile',   'unshakable'},
 }
 local VALUES = {
-    {'MARTIAL_PROWESS',  1, 'martial',   'anti-martial'},
+    {'MARTIAL_PROWESS',  1, false,       'anti-martial'},  -- most have it high
     {'PEACE',           -1, 'pacifist',  'warlike'},
     {'TRANQUILITY',     -1, 'tranquil',  'restless'},
 }
@@ -221,9 +221,11 @@ local function temperament(unit)
     local score, notes = 0, {}
     local function add(offset, dir, high, low)
         score = score + offset * dir
-        if math.abs(offset) > 10 then
+        local word
+        if offset > 10 then word = high elseif offset < -10 then word = low end
+        if word then
             local sign = (offset > 0) == (dir > 0) and '+' or '-'
-            table.insert(notes, sign .. (offset > 0 and high or low))
+            table.insert(notes, sign .. word)
         end
     end
     local traits = unit.status.current_soul.personality.traits
