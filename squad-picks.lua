@@ -7,7 +7,7 @@ squad-picks
 Tags: fort | military | units
 
 Lists adult male citizens suited to the military, grouped by dream tier, with
-melee and ranged potential and weapon skills.
+melee and ranged effectiveness, potential and combat skills.
 
 Usage::
 
@@ -30,19 +30,27 @@ Dream tiers::
 Columns::
 
     Dream   * means the dream has been achieved
-    Melee   melee potential rating, as shown by DFHack's "melee poten." sort
-    M#      place by melee potential among those listed (1 is best)
-    Range   ranged potential rating, as shown by DFHack's "ranged poten." sort
-    R#      place by ranged potential among those listed (1 is best)
+    Eff     DFHack "melee effect." or "ranged effect.": how good he is today
+    Pot     DFHack "melee poten." or "ranged poten.": how good he could become
+    #       place by potential among those listed (1 is best)
     Temp    temperament total, higher is more warlike (not a DFHack number)
     Sq      Y if already in a squad
 
-Potential is how good a dwarf could become with training. Current
-effectiveness is not shown.
+Skill columns are levels, blank if below 1 (including Dabbling)::
+
+    Melee    Axe Swd Mac Ham Spr, Fgt (fighter)
+    Ranged   Xbw (crossbow), Arc (archer)
+    Unarmed  Wre (wrestler), Bit (biter), Str (striker), Kck (kicker)
+    Defence  Shd (shield), Arm (armor), Ddg (dodger)
+
+For a sortable window with temperament detail, run gui/squad-picks.
 
 Excluded dwarves and craftsman protection are set at the top of the script.
 
 ]====]
+
+--@ module = true
+-- gui/squad-picks uses this file too, so keep both up to date together
 
 local setbelief = reqscript('modtools/set-belief')
 
@@ -95,21 +103,6 @@ local DREAMS = {
 local OTHER_DREAM = {tier=3, label='(other)'}
 local NO_DREAM = {tier=3, label='(none)'}
 
----------------------------------------------------------------- arguments
-local late, sort_ranged, show_all = false, false, false
-for _, arg in ipairs({...}) do
-    if arg == 'late' then late = true
-    elseif arg == 'early' then late = false
-    elseif arg == 'ranged' then sort_ranged = true
-    elseif arg == 'melee' then sort_ranged = false
-    elseif arg == 'all' then show_all = true
-    else qerror('usage: squad-picks [early|late] [melee|ranged] [all]') end
-end
-
-if not dfhack.world.isFortressMode() or not dfhack.isMapLoaded() then
-    qerror('load a fortress first')
-end
-
 ---------------------------------------------------------------- DFHack formulas
 -- The functions in this section mirror DFHack's plugins/lua/sort.lua
 local function rating_percent(val, baseline, range)
@@ -134,6 +127,35 @@ local function ranged_potential(unit)
     return top * 24000 + top * 8000
         + phys.AGILITY.max_value * 15 + ment.SPATIAL_SENSE.max_value * 15
         + ment.KINESTHETIC_SENSE.max_value * 6 + ment.FOCUS.max_value * 6
+end
+
+-- effectiveness: what he can do today, with current attributes and skills
+local function phys(unit, name)
+    return dfhack.units.getPhysicalAttrValue(unit, df.physical_attribute_type[name])
+end
+
+local function ment(unit, name)
+    return dfhack.units.getMentalAttrValue(unit, df.mental_attribute_type[name])
+end
+
+local function skill_now(unit, name)
+    return dfhack.units.getNominalSkill(unit, df.job_skill[name], true)
+end
+
+local function melee_effectiveness(unit)
+    local best = math.max(skill_now(unit, 'AXE'), skill_now(unit, 'SWORD'),
+        skill_now(unit, 'MACE'), skill_now(unit, 'HAMMER'), skill_now(unit, 'SPEAR'))
+    return best * 27000 + skill_now(unit, 'MELEE_COMBAT') * 9000
+        + phys(unit, 'STRENGTH') * 180 + unit.body.size_info.size_base * 100
+        + ment(unit, 'KINESTHETIC_SENSE') * 50 + phys(unit, 'ENDURANCE') * 50
+        + phys(unit, 'AGILITY') * 30 + phys(unit, 'TOUGHNESS') * 20
+        + ment(unit, 'WILLPOWER') * 20 + ment(unit, 'SPATIAL_SENSE') * 20
+end
+
+local function ranged_effectiveness(unit)
+    return skill_now(unit, 'CROSSBOW') * 24000 + skill_now(unit, 'RANGED_COMBAT') * 8000
+        + phys(unit, 'AGILITY') * 15 + ment(unit, 'SPATIAL_SENSE') * 15
+        + ment(unit, 'KINESTHETIC_SENSE') * 6 + ment(unit, 'FOCUS') * 6
 end
 
 local STABILITY_TRAITS = {
@@ -202,36 +224,44 @@ end
 
 ---------------------------------------------------------------- temperament
 -- A rough guide of my own, NOT a DFHack or game formula.
--- {name, direction, short word when high, short word when low}
+-- {label, personality facet or value, direction (1 good, -1 bad for combat)}
+-- All nine are weighted equally in Temp.
 local FACETS = {
-    {'BRAVERY',               1, 'brave',     'cowardly'},
-    {'VIOLENT',               1, 'brawler',   'avoids-fights'},
-    {'EXCITEMENT_SEEKING',    1, 'thrills',   'cautious'},
-    {'PERSEVERANCE',          1, 'stubborn',  'quitter'},
-    {'ANXIETY_PROPENSITY',   -1, 'anxious',   'unworried'},
-    {'STRESS_VULNERABILITY', -1, 'fragile',   'unshakable'},
+    {'Bravery',            'BRAVERY',               1},
+    {'Readiness to brawl', 'VIOLENT',               1},
+    {'Excitement seeking', 'EXCITEMENT_SEEKING',    1},
+    {'Perseverance',       'PERSEVERANCE',          1},
+    {'Calm',               'ANXIETY_PROPENSITY',   -1},
+    {'Stress resistance',  'STRESS_VULNERABILITY', -1},
 }
 local VALUES = {
-    {'MARTIAL_PROWESS',  1, false,       'anti-martial'},  -- most have it high
-    {'PEACE',           -1, 'pacifist',  'warlike'},
-    {'TRANQUILITY',     -1, 'tranquil',  'restless'},
+    {'Values martial skill', 'MARTIAL_PROWESS',  1},
+    {'Accepts war',          'PEACE',           -1},
+    {'Restlessness',         'TRANQUILITY',     -1},
 }
+TRAIT_LABELS = {}
+for _, columns in ipairs({FACETS, VALUES}) do
+    for _, c in ipairs(columns) do table.insert(TRAIT_LABELS, c[1]) end
+end
 
+-- -50..50 offset to a mark from --- to +++ (same bands the game describes)
+local function mark(offset)
+    local size = math.abs(offset)
+    local steps = size > 40 and 3 or size > 25 and 2 or size > 10 and 1 or 0
+    return (offset > 0 and '+' or '-'):rep(steps)
+end
+
+-- returns the total score and one mark per column; + always favours combat
 local function temperament(unit)
-    local score, notes = 0, {}
-    local function add(offset, dir, high, low)
-        score = score + offset * dir
-        local word
-        if offset > 10 then word = high elseif offset < -10 then word = low end
-        if word then
-            local sign = (offset > 0) == (dir > 0) and '+' or '-'
-            table.insert(notes, sign .. word)
-        end
+    local score, marks = 0, {}
+    local function add(offset)
+        score = score + offset
+        table.insert(marks, mark(offset))
     end
     local traits = unit.status.current_soul.personality.traits
-    for _, f in ipairs(FACETS) do add(traits[f[1]] - 50, f[2], f[3], f[4]) end
-    for _, v in ipairs(VALUES) do add(belief(unit, v[1]), v[2], v[3], v[4]) end
-    return score, table.concat(notes, ' ')
+    for _, f in ipairs(FACETS) do add((traits[f[2]] - 50) * f[3]) end
+    for _, v in ipairs(VALUES) do add(belief(unit, v[2]) * v[3]) end
+    return score, marks
 end
 
 ---------------------------------------------------------------- gather
@@ -269,50 +299,148 @@ local function protected_craft(unit, craft_done)
     end
 end
 
-local SKILLS = {
-    {'Axe', 'AXE'}, {'Swd', 'SWORD'}, {'Mac', 'MACE'}, {'Ham', 'HAMMER'},
-    {'Spr', 'SPEAR'}, {'Xbw', 'CROSSBOW'}, {'Fgt', 'MELEE_COMBAT'},
-    {'Arc', 'RANGED_COMBAT'}, {'Shd', 'SHIELD'}, {'Arm', 'ARMOR'},
-    {'Ddg', 'DODGING'},
+-- {short heading, skill, long name}
+SKILLS = {
+    {'Axe', 'AXE', 'Axe'}, {'Swd', 'SWORD', 'Sword'}, {'Mac', 'MACE', 'Mace'},
+    {'Ham', 'HAMMER', 'Hammer'}, {'Spr', 'SPEAR', 'Spear'},
+    {'Fgt', 'MELEE_COMBAT', 'Fighter'},
+    {'Xbw', 'CROSSBOW', 'Crossbow'}, {'Arc', 'RANGED_COMBAT', 'Archer'},
+    {'Wre', 'WRESTLING', 'Wrestler'}, {'Bit', 'BITE', 'Biter'},
+    {'Str', 'GRASP_STRIKE', 'Striker'}, {'Kck', 'STANCE_STRIKE', 'Kicker'},
+    {'Shd', 'SHIELD', 'Shield user'}, {'Arm', 'ARMOR', 'Armor user'},
+    {'Ddg', 'DODGING', 'Dodger'},
 }
 
-local list, held = {}, {}
-for _, unit in ipairs(dfhack.units.getCitizens(true)) do
-    if dfhack.units.isMale(unit) and dfhack.units.isAdult(unit)
-        and unit.status.current_soul
-        and not (EXCLUDE.officials and is_official(unit))
-        and not (EXCLUDE.nobles and is_noble(unit))
-        and not (EXCLUDE.maimed and is_maimed(unit))
-        and not (EXCLUDE.hates_combat and hates_combat(unit))
-        and not (EXCLUDE.in_squad and unit.military.squad_id > -1)
-        and not (EXCLUDE.work_uniform and has_work_uniform(unit))
-    then
-        local dream, done, craft_done = read_dreams(unit)
-        local craft = protected_craft(unit, craft_done)
-        local name = dfhack.translation.translateName(dfhack.units.getVisibleName(unit))
-        if late and dream.early then
-            -- late game: not wanted
-        elseif craft and not show_all then
-            table.insert(held, {name=name, reason=craft})
-        else
-            local melee, ranged = melee_potential(unit), ranged_potential(unit)
-            local score, notes = temperament(unit)
-            if craft then notes = ('[KEEP: %s] %s'):format(craft, notes) end
-            table.insert(list, {
-                unit = unit,
-                name = name,
-                tier = dream.tier,
-                dream = dream.label .. (done and '*' or ''),
-                melee = melee,
-                ranged = ranged,
-                melee_pct = rating_percent(melee, 350000, 2750000),
-                ranged_pct = rating_percent(ranged, 0, 800000),
-                score = score,
-                notes = notes,
-            })
+-- column groups; first/last are positions in SKILLS
+local GROUPS = {
+    {title='Melee',   rating='melee',  first=1,  last=6},
+    {title='Ranged',  rating='ranged', first=7,  last=8},
+    {title='Unarmed',                  first=9,  last=12},
+    {title='Defence',                  first=13, last=15},
+}
+
+-- the two heading lines over the grouped columns
+function group_headings(show_rank)
+    local titles, columns = '', ''
+    for _, g in ipairs(GROUPS) do
+        local cols = ''
+        if g.rating then
+            cols = ' Eff Pot' .. (show_rank and '   #' or '')
+        end
+        for i = g.first, g.last do cols = cols .. (' %3s'):format(SKILLS[i][1]) end
+        titles = titles .. ' | ' .. g.title .. (' '):rep(#cols - #g.title - 1)
+        columns = columns .. ' |' .. cols
+    end
+    return titles, columns
+end
+
+function group_cells(row, show_rank)
+    local line = ''
+    for _, g in ipairs(GROUPS) do
+        line = line .. ' |'
+        if g.rating then
+            line = line .. (' %3d %3d'):format(
+                row[g.rating .. '_eff'], row[g.rating .. '_pct'])
+            if show_rank then
+                line = line .. (' %3d'):format(row[g.rating .. '_rank'])
+            end
+        end
+        for i = g.first, g.last do
+            local level = row.skills[i]
+            line = line .. (' %3s'):format(level > 0 and tostring(level) or '')
         end
     end
+    return line
 end
+
+-- position of each dwarf among everyone listed, 1 = best
+local function assign_rank(list, key, field)
+    local order = {table.unpack(list)}
+    table.sort(order, function(a, b) return a[key] > b[key] end)
+    for i, row in ipairs(order) do
+        row[field] = (i > 1 and order[i-1][key] == row[key]) and order[i-1][field] or i
+    end
+end
+
+-- opts: late, show_all, exclude (table like EXCLUDE). Returns list, held.
+function gather(opts)
+    local exclude = opts.exclude or EXCLUDE
+    local list, held = {}, {}
+    for _, unit in ipairs(dfhack.units.getCitizens(true)) do
+        if dfhack.units.isMale(unit) and dfhack.units.isAdult(unit)
+            and unit.status.current_soul
+            and not (exclude.officials and is_official(unit))
+            and not (exclude.nobles and is_noble(unit))
+            and not (exclude.maimed and is_maimed(unit))
+            and not (exclude.hates_combat and hates_combat(unit))
+            and not (exclude.in_squad and unit.military.squad_id > -1)
+            and not (exclude.work_uniform and has_work_uniform(unit))
+        then
+            local dream, done, craft_done = read_dreams(unit)
+            local craft = protected_craft(unit, craft_done)
+            local name = dfhack.translation.translateName(dfhack.units.getVisibleName(unit))
+            if opts.late and dream.early then
+                -- late game: not wanted
+            elseif craft and not opts.show_all then
+                table.insert(held, {name=name, reason=craft})
+            else
+                local melee, ranged = melee_potential(unit), ranged_potential(unit)
+                local score, marks = temperament(unit)
+                local skills = {}
+                for i, sk in ipairs(SKILLS) do
+                    skills[i] = dfhack.units.getNominalSkill(unit, df.job_skill[sk[2]])
+                end
+                table.insert(list, {
+                    unit = unit,
+                    name = name,
+                    tier = dream.tier,
+                    dream = dream.label .. (done and '*' or ''),
+                    melee = melee,
+                    melee_eff = rating_percent(melee_effectiveness(unit), 350000, 2750000),
+                    ranged_eff = rating_percent(ranged_effectiveness(unit), 0, 800000),
+                    ranged = ranged,
+                    melee_pct = rating_percent(melee, 350000, 2750000),
+                    ranged_pct = rating_percent(ranged, 0, 800000),
+                    score = score,
+                    marks = marks,
+                    skills = skills,
+                    keep = craft,
+                })
+            end
+        end
+    end
+    assign_rank(list, 'melee', 'melee_rank')
+    assign_rank(list, 'ranged', 'ranged_rank')
+    return list, held
+end
+
+function sort_by_tier(list, key)
+    table.sort(list, function(a, b)
+        if a.tier ~= b.tier then return a.tier < b.tier end
+        if a[key] ~= b[key] then return a[key] > b[key] end
+        if a.score ~= b.score then return a.score > b.score end
+        return a.unit.id < b.unit.id
+    end)
+end
+
+if dfhack_flags.module then return end
+
+---------------------------------------------------------------- console output
+local late, sort_ranged, show_all = false, false, false
+for _, arg in ipairs({...}) do
+    if arg == 'late' then late = true
+    elseif arg == 'early' then late = false
+    elseif arg == 'ranged' then sort_ranged = true
+    elseif arg == 'melee' then sort_ranged = false
+    elseif arg == 'all' then show_all = true
+    else qerror('usage: squad-picks [early|late] [melee|ranged] [all]') end
+end
+
+if not dfhack.world.isFortressMode() or not dfhack.isMapLoaded() then
+    qerror('load a fortress first')
+end
+
+local list, held = gather{late=late, show_all=show_all}
 
 local function print_held()
     if #held == 0 then return end
@@ -329,40 +457,24 @@ if #list == 0 then
     return
 end
 
--- position of each dwarf among everyone listed, 1 = best
-local function assign_rank(key, field)
-    local order = {table.unpack(list)}
-    table.sort(order, function(a, b) return a[key] > b[key] end)
-    for i, row in ipairs(order) do
-        row[field] = (i > 1 and order[i-1][key] == row[key]) and order[i-1][field] or i
-    end
-end
-assign_rank('melee', 'melee_rank')
-assign_rank('ranged', 'ranged_rank')
-
 local key = sort_ranged and 'ranged' or 'melee'
-table.sort(list, function(a, b)
-    if a.tier ~= b.tier then return a.tier < b.tier end
-    if a[key] ~= b[key] then return a[key] > b[key] end
-    if a.score ~= b.score then return a.score > b.score end
-    return a.unit.id < b.unit.id
-end)
+sort_by_tier(list, key)
 
----------------------------------------------------------------- print
 -- names are CP437 (one byte per character), so pad first, convert last
 local function fit(text, width)
     text = text:sub(1, width)
     return text .. (' '):rep(width - #text)
 end
 
-local header = ('T %s %s Melee  M# Range  R# Temp'):format(
-    fit('Name', 22), fit('Dream', 10))
-for _, s in ipairs(SKILLS) do header = header .. (' %3s'):format(s[1]) end
-header = header .. ' Sq Notes'
+local titles, columns = group_headings(true)
+local left = ('T %s %s'):format(fit('Name', 20), fit('Dream', 11))
+local header = left .. columns .. ' | Temp Sq'
+titles = (' '):rep(#left) .. titles .. ' |'
 
 print(('%d candidates (%s game, sorted by %s potential within dream tier)')
     :format(#list, late and 'late' or 'early', key))
 print('')
+print(titles)
 print(header)
 print(('-'):rep(#header))
 
@@ -370,15 +482,14 @@ local last_tier
 for _, row in ipairs(list) do
     if last_tier and row.tier ~= last_tier then print('') end
     last_tier = row.tier
-    local line = ('%s %s %s %5d %3d %5d %3d %+4d'):format(
-        tostring(row.tier),
-        dfhack.df2console(fit(row.name, 22)), fit(row.dream, 10),
-        row.melee_pct, row.melee_rank, row.ranged_pct, row.ranged_rank, row.score)
-    for _, s in ipairs(SKILLS) do
-        local level = dfhack.units.getNominalSkill(row.unit, df.job_skill[s[2]])
-        line = line .. (' %3s'):format(level > 0 and tostring(level) or '')
+    local line = ('%d %s %s'):format(row.tier,
+        dfhack.df2console(fit(row.name, 20)), fit(row.dream, 11))
+        .. group_cells(row, true)
+        .. (' | %+4d  %s'):format(row.score,
+            row.unit.military.squad_id > -1 and 'Y' or '-')
+    if row.keep then
+        line = line .. ' [KEEP: ' .. dfhack.df2console(row.keep) .. ']'
     end
-    line = line .. (row.unit.military.squad_id > -1 and '  Y ' or '  - ') .. row.notes
     print(line)
 end
 print_held()
