@@ -3,10 +3,12 @@
 --
 -- Usage:  squad-picks [early|late] [melee|ranged] [all]
 --   early   (default) masterwork / great-art dreamers are allowed
---   late    masterwork / great-art dreamers are hidden
+--   late    hides dwarves whose best dream is masterwork or great art
 --   melee   (default) sort by melee potential within each dream tier
 --   ranged  sort by ranged potential within each dream tier
---   all     also show males whose dreams are not on your list (tier "x")
+--   all     also list the valued craftsmen who are normally held back
+--
+-- In the Dream column, * means the dream has already been achieved.
 
 local setbelief = reqscript('modtools/set-belief')
 
@@ -20,14 +22,43 @@ local EXCLUDE = {
     work_uniform = false,  -- "Uniformed": miners, woodcutters, hunters
 }
 
--- dream -> {tier, label}; lower tier is better; early=true is early game only
-local DREAMS = {
-    MASTER_A_SKILL             = {tier=1, label='Skill'},
-    BECOME_A_LEGENDARY_WARRIOR = {tier=1, label='Warrior'},
-    START_A_FAMILY             = {tier=2, label='Family'},
-    CREATE_A_GREAT_WORK_OF_ART = {tier=3, label='Art', early=true},
-    CRAFT_A_MASTERWORK         = {tier=3, label='Masterwork', early=true},
+-- Craftsman protection: anyone this good at a protected skill is held back.
+-- Levels: 11 = Great, 12 = Master, 13 = High Master, 15 = Legendary
+local PROTECT_LEVEL = 15
+-- lower bar once he has achieved a masterwork, great art or skill dream
+local PROTECT_LEVEL_ACHIEVED = 11
+-- mining, wood cutting and pump operating are left out on purpose
+local PROTECTED_SKILLS = {
+    'CARPENTRY', 'ENGRAVE_STONE', 'MASONRY', 'ANIMALTRAIN', 'TANNER',
+    'WEAVING', 'BREWING', 'CLOTHESMAKING', 'COOK', 'PLANT', 'SMELT',
+    'EXTRACT_STRAND', 'FORGE_WEAPON', 'FORGE_ARMOR', 'FORGE_FURNITURE',
+    'CUTGEM', 'ENCRUSTGEM', 'WOODCRAFT', 'STONECRAFT', 'METALCRAFT',
+    'GLASSMAKER', 'LEATHERWORK', 'BONECARVE', 'SIEGECRAFT', 'BOWYER',
+    'MECHANICS', 'DRESS_WOUNDS', 'DIAGNOSE', 'SURGERY', 'SET_BONE',
+    'SUTURE', 'DYER', 'POTTERY', 'GLAZING', 'PAPERMAKING', 'BOOKBINDING',
+    'CUT_STONE', 'CARVE_STONE',
 }
+
+-- dream -> {tier, label}; lower tier is better. Dreams not listed are tier 3.
+-- early=true means early game only
+local DREAMS = {
+    BECOME_A_LEGENDARY_WARRIOR  = {tier=1, label='Warrior'},
+    MASTER_A_SKILL              = {tier=2, label='Skill', craft=true},
+    START_A_FAMILY              = {tier=2, label='Family'},
+    CREATE_A_GREAT_WORK_OF_ART  = {tier=3, label='Art', craft=true, early=true},
+    CRAFT_A_MASTERWORK          = {tier=3, label='Masterwork', craft=true, early=true},
+    STAY_ALIVE                  = {tier=3, label='StayAlive'},
+    MAINTAIN_ENTITY_STATUS      = {tier=3, label='KeepStatus'},
+    RULE_THE_WORLD              = {tier=3, label='Rule'},
+    BRING_PEACE_TO_THE_WORLD    = {tier=3, label='Peace'},
+    FALL_IN_LOVE                = {tier=3, label='Love'},
+    SEE_THE_GREAT_NATURAL_SITES = {tier=3, label='Sights'},
+    IMMORTALITY                 = {tier=3, label='Immortal'},
+    MAKE_A_GREAT_DISCOVERY      = {tier=3, label='Discovery'},
+    ATTAIN_RANK_IN_SOCIETY      = {tier=3, label='Rank'},
+    BATHE_WORLD_IN_CHAOS        = {tier=3, label='Chaos'},
+}
+local OTHER_DREAM = {tier=3, label='(other)'}
 
 ---------------------------------------------------------------- arguments
 local late, sort_ranged, show_all = false, false, false
@@ -167,15 +198,38 @@ local function temperament(unit)
 end
 
 ---------------------------------------------------------------- gather
-local function best_dream(unit)
-    local best
+-- best tier wins; also reports whether any craft dream has been achieved
+local function read_dreams(unit)
+    local best, best_done, craft_done = nil, false, false
     for _, dream in ipairs(unit.status.current_soul.personality.dreams) do
-        local d = DREAMS[df.goal_type[dream.type]]
-        if d and not (late and d.early) and (not best or d.tier < best.tier) then
-            best = d
+        local d = DREAMS[df.goal_type[dream.type]] or OTHER_DREAM
+        local done = dream.flags.accomplished
+        if d.craft and done then craft_done = true end
+        -- on equal tiers, a dream that is not early-game-only wins
+        if not best or d.tier < best.tier
+            or (d.tier == best.tier and best.early and not d.early)
+        then
+            best, best_done = d, done
         end
     end
-    return best
+    return best or OTHER_DREAM, best_done, craft_done
+end
+
+-- returns "Armorsmith 17" style text if this dwarf is too valuable to risk
+local function protected_craft(unit, craft_done)
+    local limit = craft_done and PROTECT_LEVEL_ACHIEVED or PROTECT_LEVEL
+    local top_name, top_level
+    for _, name in ipairs(PROTECTED_SKILLS) do
+        local id = df.job_skill[name]
+        local level = dfhack.units.getNominalSkill(unit, id)
+        if level >= limit and (not top_level or level > top_level) then
+            top_name, top_level = df.job_skill.attrs[id].caption_noun, level
+        end
+    end
+    if top_name then
+        return ('%s %d%s'):format(top_name, top_level,
+            craft_done and ', dream achieved' or '')
+    end
 end
 
 local SKILLS = {
@@ -185,7 +239,7 @@ local SKILLS = {
     {'Ddg', 'DODGING'},
 }
 
-local list = {}
+local list, held = {}, {}
 for _, unit in ipairs(dfhack.units.getCitizens(true)) do
     if dfhack.units.isMale(unit) and dfhack.units.isAdult(unit)
         and unit.status.current_soul
@@ -196,15 +250,22 @@ for _, unit in ipairs(dfhack.units.getCitizens(true)) do
         and not (EXCLUDE.in_squad and unit.military.squad_id > -1)
         and not (EXCLUDE.work_uniform and has_work_uniform(unit))
     then
-        local dream = best_dream(unit)
-        if dream or show_all then
+        local dream, done, craft_done = read_dreams(unit)
+        local craft = protected_craft(unit, craft_done)
+        local name = dfhack.translation.translateName(dfhack.units.getVisibleName(unit))
+        if late and dream.early then
+            -- late game: not wanted
+        elseif craft and not show_all then
+            table.insert(held, {name=name, reason=craft})
+        else
             local melee, ranged = melee_potential(unit), ranged_potential(unit)
             local score, notes = temperament(unit)
+            if craft then notes = ('[KEEP: %s] %s'):format(craft, notes) end
             table.insert(list, {
                 unit = unit,
-                name = dfhack.translation.translateName(dfhack.units.getVisibleName(unit)),
-                tier = dream and dream.tier or 9,
-                dream = dream and dream.label or '(other)',
+                name = name,
+                tier = dream.tier,
+                dream = dream.label .. (done and '*' or ''),
                 melee = melee,
                 ranged = ranged,
                 melee_pct = rating_percent(melee, 350000, 2750000),
@@ -216,8 +277,18 @@ for _, unit in ipairs(dfhack.units.getCitizens(true)) do
     end
 end
 
+local function print_held()
+    if #held == 0 then return end
+    print('')
+    print('Held back as valued craftsmen:')
+    for _, h in ipairs(held) do
+        print(('  %s  (%s)'):format(dfhack.df2console(h.name), dfhack.df2console(h.reason)))
+    end
+end
+
 if #list == 0 then
-    print('No dwarves match. Try "squad-picks all", or relax EXCLUDE in the script.')
+    print('No dwarves match. Try relaxing EXCLUDE in the script.')
+    print_held()
     return
 end
 
@@ -262,7 +333,7 @@ for _, row in ipairs(list) do
     if last_tier and row.tier ~= last_tier then print('') end
     last_tier = row.tier
     local line = ('%s %s %s %5d %3d %5d %3d %+4d'):format(
-        row.tier == 9 and 'x' or tostring(row.tier),
+        tostring(row.tier),
         dfhack.df2console(fit(row.name, 22)), fit(row.dream, 10),
         row.melee_pct, row.melee_rank, row.ranged_pct, row.ranged_rank, row.score)
     for _, s in ipairs(SKILLS) do
@@ -272,3 +343,4 @@ for _, row in ipairs(list) do
     line = line .. (row.unit.military.squad_id > -1 and '  Y ' or '  - ') .. row.notes
     print(line)
 end
+print_held()
