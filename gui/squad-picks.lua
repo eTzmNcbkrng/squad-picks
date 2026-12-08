@@ -22,6 +22,9 @@ In the list, columns are grouped as in squad-picks (see man squad-picks): Eff
 is current effectiveness, Pot is potential. Tmp is the temperament total and Sq
 is Y if he is in a squad.
 
+In the fighter table, the higher of the melee and ranged Pot is highlighted.
+Neither is highlighted when they are equal.
+
 ]====]
 
 local gui = require('gui')
@@ -81,11 +84,27 @@ local function header_text(leaders)
         ('T %s %s'):format(fit('Name', 20), fit('Dream', 11)) .. columns .. ' |  Tmp Sq'
 end
 
+local BETTER_PEN = {fg=COLOR_BLACK, bg=COLOR_LIGHTGREEN}
+
+-- where the melee and ranged Pot cells start within group_cells()
+local _, COLUMNS = picks.group_headings(false, false)
+local MELEE_POT = COLUMNS:find('Pot', 1, true)
+local RANGED_POT = COLUMNS:find('Pot', MELEE_POT + 1, true)
+
 local function row_text(row, leaders)
-    return ('%d %s %s'):format(row.tier, fit(row.name, 20), fit(row.dream, 11))
-        .. picks.group_cells(row, false, leaders)
-        .. (' | %+4d  %s'):format(row.score,
-            row.unit.military.squad_id > -1 and 'Y' or ' ')
+    local left = ('%d %s %s'):format(row.tier, fit(row.name, 20), fit(row.dream, 11))
+    local cells = picks.group_cells(row, false, leaders)
+    local right = (' | %+4d  %s'):format(row.score,
+        row.unit.military.squad_id > -1 and 'Y' or ' ')
+    if leaders or row.melee_pct == row.ranged_pct then
+        return left .. cells .. right
+    end
+    local pos = row.melee_pct > row.ranged_pct and MELEE_POT or RANGED_POT
+    return {
+        left .. cells:sub(1, pos - 1),
+        {text=cells:sub(pos, pos + 2), pen=BETTER_PEN},
+        cells:sub(pos + 3) .. right,
+    }
 end
 
 ---------------------------------------------------------------- window
