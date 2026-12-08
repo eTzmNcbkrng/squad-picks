@@ -1,14 +1,48 @@
--- Lists combat-suitable dwarves with melee/ranged potential and weapon skills.
--- Read-only: it changes nothing in your fort.
---
--- Usage:  squad-picks [early|late] [melee|ranged] [all]
---   early   (default) masterwork / great-art dreamers are allowed
---   late    hides dwarves whose best dream is masterwork or great art
---   melee   (default) sort by melee potential within each dream tier
---   ranged  sort by ranged potential within each dream tier
---   all     also list the valued craftsmen who are normally held back
---
--- In the Dream column, * means the dream has already been achieved.
+-- List combat-suitable dwarves with potential ratings and weapon skills.
+--[====[
+
+squad-picks
+===========
+
+Tags: fort | military | units
+
+Lists adult male citizens suited to the military, grouped by dream tier, with
+melee and ranged potential and weapon skills.
+
+Usage::
+
+    squad-picks [early|late] [melee|ranged] [all]
+
+Options::
+
+    early   (default) masterwork and great-art dreamers are allowed
+    late    hide dwarves whose best dream is masterwork or great art
+    melee   (default) sort by melee potential within each dream tier
+    ranged  sort by ranged potential within each dream tier
+    all     also list the valued craftsmen who are normally held back
+
+Dream tiers::
+
+    1  legendary warrior
+    2  master a skill, raise a family
+    3  anything else, or no dream
+
+Columns::
+
+    Dream   * means the dream has been achieved
+    Melee   melee potential rating, as shown by DFHack's "melee poten." sort
+    M#      place by melee potential among those listed (1 is best)
+    Range   ranged potential rating, as shown by DFHack's "ranged poten." sort
+    R#      place by ranged potential among those listed (1 is best)
+    Temp    temperament total, higher is more warlike (not a DFHack number)
+    Sq      Y if already in a squad
+
+Potential is how good a dwarf could become with training. Current
+effectiveness is not shown.
+
+Excluded dwarves and craftsman protection are set at the top of the script.
+
+]====]
 
 local setbelief = reqscript('modtools/set-belief')
 
@@ -59,6 +93,7 @@ local DREAMS = {
     BATHE_WORLD_IN_CHAOS        = {tier=3, label='Chaos'},
 }
 local OTHER_DREAM = {tier=3, label='(other)'}
+local NO_DREAM = {tier=3, label='(none)'}
 
 ---------------------------------------------------------------- arguments
 local late, sort_ranged, show_all = false, false, false
@@ -212,7 +247,7 @@ local function read_dreams(unit)
             best, best_done = d, done
         end
     end
-    return best or OTHER_DREAM, best_done, craft_done
+    return best or NO_DREAM, best_done, craft_done
 end
 
 -- returns "Armorsmith 17" style text if this dwarf is too valuable to risk
