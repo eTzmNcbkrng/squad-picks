@@ -12,6 +12,8 @@ Usage::
 
     gui/squad-picks
 
+Press v to switch between the fighter and leader tables.
+
 Click a dwarf, or use the arrow keys, to see dream and temperament below the
 list. Double click or press z to move the map to him. The hotkeys are shown in
 the window. Settings for craftsman protection are in squad-picks.lua.
@@ -61,6 +63,11 @@ for i, skill in ipairs(picks.SKILLS) do
         fn=highest(function(r) return r.skills[i] end)})
 end
 
+for i, skill in ipairs(picks.LEADER_SKILLS) do
+    table.insert(SORTS, {label=skill[3] .. ' skill',
+        fn=highest(function(r) return r.leader[i] end)})
+end
+
 local function fit(text, width)
     text = text:sub(1, width)
     return text .. (' '):rep(width - #text)
@@ -68,15 +75,15 @@ end
 
 local LEFT_WIDTH = #('T ' .. fit('Name', 20) .. ' ' .. fit('Dream', 11))
 
-local function header_text()
-    local titles, columns = picks.group_headings(false)
+local function header_text(leaders)
+    local titles, columns = picks.group_headings(false, leaders)
     return (' '):rep(LEFT_WIDTH) .. titles .. ' |',
         ('T %s %s'):format(fit('Name', 20), fit('Dream', 11)) .. columns .. ' |  Tmp Sq'
 end
 
-local function row_text(row)
+local function row_text(row, leaders)
     return ('%d %s %s'):format(row.tier, fit(row.name, 20), fit(row.dream, 11))
-        .. picks.group_cells(row, false)
+        .. picks.group_cells(row, false, leaders)
         .. (' | %+4d  %s'):format(row.score,
             row.unit.military.squad_id > -1 and 'Y' or ' ')
 end
@@ -109,7 +116,7 @@ function SquadPicks:init()
         }
     end
 
-    local titles, columns = header_text()
+    local titles, columns = header_text(false)
 
     self:addviews{
         widgets.CycleHotkeyLabel{
@@ -117,8 +124,13 @@ function SquadPicks:init()
             key='CUSTOM_S', key_back='CUSTOM_SHIFT_S', label='Sort',
             options=sort_options, on_change=resort,
         },
+        widgets.CycleHotkeyLabel{
+            view_id='view', frame={t=0, l=90, w=30}, key='CUSTOM_V', label='View',
+            options={{label='Fighters', value=false}, {label='Leaders', value=true}},
+            on_change=resort,
+        },
         widgets.EditField{
-            view_id='search', frame={t=0, l=48},
+            view_id='search', frame={t=0, l=48, w=40},
             key='CUSTOM_ALT_S', label_text='Search: ', on_change=resort,
         },
         widgets.CycleHotkeyLabel{
@@ -137,8 +149,8 @@ function SquadPicks:init()
         filter('in_squad', 'CUSTOM_Q', 'In a squad', {t=2, l=64, w=32}, false),
         filter('work_uniform', 'CUSTOM_W', 'Work uniform', {t=3, l=64, w=32}, false),
         widgets.Label{view_id='count', frame={t=3, l=0, w=30}, text=''},
-        widgets.Label{frame={t=4, l=0}, text=titles, text_pen=COLOR_WHITE},
-        widgets.Label{frame={t=5, l=0}, text=columns, text_pen=COLOR_YELLOW},
+        widgets.Label{view_id='titles', frame={t=4, l=0, r=0}, text=titles, text_pen=COLOR_WHITE},
+        widgets.Label{view_id='columns', frame={t=5, l=0, r=0}, text=columns, text_pen=COLOR_YELLOW},
         widgets.List{
             view_id='list', frame={t=6, l=0, r=0, b=9},
             on_select=function(_, choice) self:show_detail(choice) end,
@@ -182,9 +194,13 @@ function SquadPicks:show_rows()
     SORTS[self.subviews.sort:getOptionValue()].fn(self.rows)
     local needle = dfhack.toSearchNormalized(self.subviews.search.text)
     local choices, selected = {}, 1
+    local leaders = self.subviews.view:getOptionValue()
+    local titles, columns = header_text(leaders)
+    self.subviews.titles:setText(titles)
+    self.subviews.columns:setText(columns)
     for _, row in ipairs(self.rows) do
         if dfhack.toSearchNormalized(row.name):find(needle, 1, true) then
-            table.insert(choices, {text=row_text(row), row=row})
+            table.insert(choices, {text=row_text(row, leaders), row=row})
             if row.unit.id == current_id then selected = #choices end
         end
     end

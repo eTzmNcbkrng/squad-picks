@@ -11,7 +11,7 @@ melee and ranged effectiveness, potential and combat skills.
 
 Usage::
 
-    squad-picks [early|late] [melee|ranged] [all]
+    squad-picks [early|late] [melee|ranged] [all] [leaders]
 
 Options::
 
@@ -20,6 +20,7 @@ Options::
     melee   (default) sort by melee potential within each dream tier
     ranged  sort by ranged potential within each dream tier
     all     also list the valued craftsmen who are normally held back
+    leaders show the leadership table instead of the fighter table
 
 Dream tiers::
 
@@ -42,6 +43,10 @@ Skill columns are levels, blank if below 1 (including Dabbling)::
     Ranged   Xbw (crossbow), Arc (archer)
     Unarmed  Wre (wrestler), Bit (biter), Str (striker), Kck (kicker)
     Defence  Shd (shield), Arm (armor), Ddg (dodger)
+
+The leaders table shows melee Eff and Fgt, then Tea (teacher), Tac (military
+tactics), Led (leader) and Org (organizer). Existing captains count as
+officials, so are hidden unless officials is false in EXCLUDE.
 
 For a sortable window with temperament detail, run gui/squad-picks.
 
@@ -311,6 +316,15 @@ SKILLS = {
     {'Ddg', 'DODGING', 'Dodger'},
 }
 
+LEADER_SKILLS = {
+    {'Tea', 'TEACHING', 'Teacher'}, {'Tac', 'MILITARY_TACTICS', 'Tactics'},
+    {'Led', 'LEADERSHIP', 'Leader'}, {'Org', 'ORGANIZATION', 'Organizer'},
+}
+
+local function level_cell(level)
+    return (' %3s'):format(level > 0 and tostring(level) or '')
+end
+
 -- column groups; first/last are positions in SKILLS
 local GROUPS = {
     {title='Melee',   rating='melee',  first=1,  last=6},
@@ -320,7 +334,12 @@ local GROUPS = {
 }
 
 -- the two heading lines over the grouped columns
-function group_headings(show_rank)
+function group_headings(show_rank, leaders)
+    if leaders then
+        local columns = ' | Eff Fgt |'
+        for _, s in ipairs(LEADER_SKILLS) do columns = columns .. ' ' .. s[1] end
+        return ' | Combat  | Leadership     ', columns
+    end
     local titles, columns = '', ''
     for _, g in ipairs(GROUPS) do
         local cols = ''
@@ -334,7 +353,12 @@ function group_headings(show_rank)
     return titles, columns
 end
 
-function group_cells(row, show_rank)
+function group_cells(row, show_rank, leaders)
+    if leaders then
+        local line = (' | %3d'):format(row.melee_eff) .. level_cell(row.skills[6]) .. ' |'
+        for _, level in ipairs(row.leader) do line = line .. level_cell(level) end
+        return line
+    end
     local line = ''
     for _, g in ipairs(GROUPS) do
         line = line .. ' |'
@@ -390,7 +414,12 @@ function gather(opts)
                 for i, sk in ipairs(SKILLS) do
                     skills[i] = dfhack.units.getNominalSkill(unit, df.job_skill[sk[2]])
                 end
+                local leader = {}
+                for i, sk in ipairs(LEADER_SKILLS) do
+                    leader[i] = dfhack.units.getNominalSkill(unit, df.job_skill[sk[2]])
+                end
                 table.insert(list, {
+                    leader = leader,
                     unit = unit,
                     name = name,
                     tier = dream.tier,
@@ -426,14 +455,15 @@ end
 if dfhack_flags.module then return end
 
 ---------------------------------------------------------------- console output
-local late, sort_ranged, show_all = false, false, false
+local late, sort_ranged, show_all, leaders = false, false, false, false
 for _, arg in ipairs({...}) do
     if arg == 'late' then late = true
     elseif arg == 'early' then late = false
     elseif arg == 'ranged' then sort_ranged = true
     elseif arg == 'melee' then sort_ranged = false
     elseif arg == 'all' then show_all = true
-    else qerror('usage: squad-picks [early|late] [melee|ranged] [all]') end
+    elseif arg == 'leaders' then leaders = true
+    else qerror('usage: squad-picks [early|late] [melee|ranged] [all] [leaders]') end
 end
 
 if not dfhack.world.isFortressMode() or not dfhack.isMapLoaded() then
@@ -466,7 +496,7 @@ local function fit(text, width)
     return text .. (' '):rep(width - #text)
 end
 
-local titles, columns = group_headings(true)
+local titles, columns = group_headings(true, leaders)
 local left = ('T %s %s'):format(fit('Name', 20), fit('Dream', 11))
 local header = left .. columns .. ' | Temp Sq'
 titles = (' '):rep(#left) .. titles .. ' |'
@@ -484,7 +514,7 @@ for _, row in ipairs(list) do
     last_tier = row.tier
     local line = ('%d %s %s'):format(row.tier,
         dfhack.df2console(fit(row.name, 20)), fit(row.dream, 11))
-        .. group_cells(row, true)
+        .. group_cells(row, true, leaders)
         .. (' | %+4d  %s'):format(row.score,
             row.unit.military.squad_id > -1 and 'Y' or '-')
     if row.keep then
