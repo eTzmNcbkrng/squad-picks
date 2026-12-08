@@ -11,7 +11,7 @@ melee and ranged effectiveness, potential and combat skills.
 
 Usage::
 
-    squad-picks [early|late] [melee|ranged] [all] [leaders]
+    squad-picks [early|late] [melee|ranged] [all] [leaders] [officials]
 
 Options::
 
@@ -21,6 +21,7 @@ Options::
     ranged  sort by ranged potential within each dream tier
     all     also list the valued craftsmen who are normally held back
     leaders show the leadership table instead of the fighter table
+    officials also list officials, including existing militia captains
 
 Dream tiers::
 
@@ -46,7 +47,7 @@ Skill columns are levels, blank if below 1 (including Dabbling)::
 
 The leaders table shows melee Eff and Fgt, then Tea (teacher), Tac (military
 tactics), Led (leader) and Org (organizer). Existing captains count as
-officials, so are hidden unless officials is false in EXCLUDE.
+officials; add officials to list them.
 
 For a sortable window with temperament detail, run gui/squad-picks.
 
@@ -456,6 +457,8 @@ if dfhack_flags.module then return end
 
 ---------------------------------------------------------------- console output
 local late, sort_ranged, show_all, leaders = false, false, false, false
+local exclude = {}
+for k, v in pairs(EXCLUDE) do exclude[k] = v end
 for _, arg in ipairs({...}) do
     if arg == 'late' then late = true
     elseif arg == 'early' then late = false
@@ -463,14 +466,15 @@ for _, arg in ipairs({...}) do
     elseif arg == 'melee' then sort_ranged = false
     elseif arg == 'all' then show_all = true
     elseif arg == 'leaders' then leaders = true
-    else qerror('usage: squad-picks [early|late] [melee|ranged] [all] [leaders]') end
+    elseif arg == 'officials' then exclude.officials = false
+    else qerror('usage: squad-picks [early|late] [melee|ranged] [all] [leaders] [officials]') end
 end
 
 if not dfhack.world.isFortressMode() or not dfhack.isMapLoaded() then
     qerror('load a fortress first')
 end
 
-local list, held = gather{late=late, show_all=show_all}
+local list, held = gather{late=late, show_all=show_all, exclude=exclude}
 
 local function print_held()
     if #held == 0 then return end
