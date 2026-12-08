@@ -51,6 +51,7 @@ officials; add officials to list them.
 
 For a sortable window with temperament detail, run gui/squad-picks.
 
+On the Prepare Carefully Dwarves tab it lists your starting dwarves, with all filters off.
 Excluded dwarves and craftsman protection are set at the top of the script.
 
 ]====]
@@ -388,10 +389,23 @@ local function assign_rank(list, key, field)
 end
 
 -- opts: late, show_all, exclude (table like EXCLUDE). Returns list, held.
+-- starting dwarves on the Prepare Carefully screen are units, but not citizens yet
+function candidates()
+    local scr = dfhack.gui.getDFViewscreen()
+    if dfhack.gui.matchFocusString('setupdwarfgame/Dwarves', scr) then
+        local units = {}
+        for _, unit in ipairs(scr.s_unit) do table.insert(units, unit) end
+        return units, true
+    end
+    return dfhack.units.getCitizens(true), false
+end
+
 function gather(opts)
-    local exclude = opts.exclude or EXCLUDE
+    local units, embark = candidates()
+    local exclude = embark and {} or opts.exclude or EXCLUDE
+    local show_all = embark or opts.show_all
     local list, held = {}, {}
-    for _, unit in ipairs(dfhack.units.getCitizens(true)) do
+    for _, unit in ipairs(units) do
         if (opts.women or dfhack.units.isMale(unit)) and dfhack.units.isAdult(unit)
             and unit.status.current_soul
             and not (exclude.officials and is_official(unit))
@@ -406,7 +420,7 @@ function gather(opts)
             local name = dfhack.translation.translateName(dfhack.units.getVisibleName(unit))
             if opts.late and dream.early then
                 -- late game: not wanted
-            elseif craft and not opts.show_all then
+            elseif craft and not show_all then
                 table.insert(held, {name=name, reason=craft})
             else
                 local melee, ranged = melee_potential(unit), ranged_potential(unit)
@@ -470,8 +484,9 @@ for _, arg in ipairs({...}) do
     else qerror('usage: squad-picks [early|late] [melee|ranged] [all] [leaders] [officials]') end
 end
 
-if not dfhack.world.isFortressMode() or not dfhack.isMapLoaded() then
-    qerror('load a fortress first')
+local _, on_embark = candidates()
+if not on_embark and (not dfhack.world.isFortressMode() or not dfhack.isMapLoaded()) then
+    qerror('load a fortress or open the Prepare Carefully Dwarves tab first')
 end
 
 local list, held = gather{late=late, show_all=show_all, exclude=exclude}

@@ -264,8 +264,9 @@ function SquadPicksScreen:onDismiss()
     view = nil
 end
 
-if not dfhack.isMapLoaded() or not dfhack.world.isFortressMode() then
-    qerror('gui/squad-picks requires a fort map to be loaded')
+local _, on_embark = picks.candidates()
+if not on_embark and (not dfhack.isMapLoaded() or not dfhack.world.isFortressMode()) then
+    qerror('gui/squad-picks requires a fort map or the Prepare Carefully screen')
 end
 
 view = view and view:raise() or SquadPicksScreen{}:show()
