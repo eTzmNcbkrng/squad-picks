@@ -33,7 +33,7 @@ Columns::
 
     Dream   * means the dream has been achieved
     Eff     DFHack "melee effect." or "ranged effect.": how good he is today
-    Pot     DFHack "melee poten." or "ranged poten.": how good he could become
+    Pot     innate potential, from attributes (and size for melee)
     #       place by potential among those listed (1 is best)
     Temp    temperament total, higher is more warlike (not a DFHack number)
     Sq      Y if already in a squad
@@ -429,8 +429,8 @@ function gather(opts)
                     melee_eff = rating_percent(melee_effectiveness(unit), 350000, 2750000),
                     ranged_eff = rating_percent(ranged_effectiveness(unit), 0, 800000),
                     ranged = ranged,
-                    melee_pct = rating_percent(melee, 350000, 2750000),
-                    ranged_pct = rating_percent(ranged, 0, 800000),
+                    melee_pct = rating_percent(melee, 720000, 2380000),
+                    ranged_pct = rating_percent(ranged, 640000, 160000),
                     score = score,
                     marks = marks,
                     skills = skills,
